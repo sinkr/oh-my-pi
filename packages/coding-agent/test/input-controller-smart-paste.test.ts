@@ -158,9 +158,6 @@ describe("InputController.handleImagePaste image files on the clipboard", () => 
 	const PDF = "/Users/me/Documents/report.pdf";
 	// `readText` stands for pbpaste, which returns nothing for a Finder `public.file-url`; `readMacFileUrls` reaches it.
 	it.each([
-		["a bare file path (Finder Cmd+C)", { text: "screenshot.png" }, 1],
-		["a `file://` URL", { text: "file://screenshot.png" }, 1],
-		["a single anchored path containing spaces", { text: "Screenshot 2026-06-25 at 1.23.45 PM.png" }, 1],
 		["the macOS file-URL pasteboard when readText is empty", { urls: ["screenshot.png"] }, 1],
 		["every image of a multi-file Finder selection", { urls: ["screenshot.png", "second.jpg", "third.png"] }, 3],
 		[
@@ -200,6 +197,20 @@ describe("InputController.handleImagePaste image files on the clipboard", () => 
 			expect(await t.controller.handleImagePaste()).toBe(true);
 			expect(t.editor.pendingImages.map(image => image.data)).toEqual([data]);
 		}
+	});
+
+	it.each([
+		["a bare file path", "screenshot.png"],
+		["a `file://` URL", "file://screenshot.png"],
+		["a single anchored path containing spaces", "Screenshot 2026-06-25 at 1.23.45 PM.png"],
+	])("pastes %s as literal text without attaching it", async (_label, raw) => {
+		const target = raw.startsWith("file://")
+			? new URL(`file://${file("screenshot.png")}`).href
+			: file(raw);
+		const t = createContext({ readImage: async () => null, readText: async () => target });
+		expect(await t.controller.handleImagePaste()).toBe(true);
+		expect(t.insertText).toHaveBeenCalledWith(target);
+		expect(t.editor.pendingImages).toHaveLength(0);
 	});
 
 	it("pastes text for non-image file URLs and path-shaped non-image text (e.g. /tmp/report.csv)", async () => {
@@ -339,11 +350,12 @@ describe("bracketed paste into the composer", () => {
 		}
 	});
 
-	it("routes an explicit image-file path to the image-path paste", () => {
+	it("does not hijack a bracketed paste that resolves to a path-shaped payload (text contract)", () => {
 		const t = wired();
 		t.handleImagePathPaste.mockResolvedValue();
 		t.paste("/tmp/screenshot.png");
-		expect(t.handleImagePathPaste).toHaveBeenCalledWith("/tmp/screenshot.png");
+		expect(t.editor.text()).toBe("/tmp/screenshot.png");
+		expect(t.handleImagePathPaste).not.toHaveBeenCalled();
 		expect(t.handleImagePaste).not.toHaveBeenCalled();
 	});
 });
