@@ -1292,37 +1292,33 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		expect(executed).toBe(1);
 	});
 
-	// The advisor builds its tools straight from `BUILTIN_TOOLS`, outside the registry loop; the
-	// approval gate lives in `ExtensionToolWrapper`. An advisor resolves only against models with
-	// auth, so the key is granted and the model named outright.
-	const advisorWriteTool = async (approval: "allow" | "deny", toolNames?: string[]) => {
+	it("keeps advisors read-only when a mutating tool is requested", async () => {
 		grantAuth("openai");
-		const tempDir = makeTempDir();
-		const session = await open(
-			{ settings: Settings.isolated({ "advisor.enabled": true, "tools.approval": { write: approval } }), toolNames },
-			tempDir,
+		const session = await open({ settings: Settings.isolated({ "advisor.enabled": true }) });
+		session.applyAdvisorConfigs(
+			[{ name: "writer", tools: ["write", "bash", "edit", "hub"], model: "gpt-4o-mini" }],
+			undefined,
 		);
-		session.applyAdvisorConfigs([{ name: "writer", tools: ["write"], model: "gpt-4o-mini" }], undefined);
-		const writeTool = session.getAdvisorAgent()?.state.tools?.find(tool => tool.name === "write");
-		if (!writeTool) throw new Error("expected the advisor to hold a write tool");
-		const target = path.join(tempDir, "advisor-write.txt");
-		const write = () =>
-			writeTool.execute("advisor-write", { path: target, content: "written\n" }, undefined, undefined, {
-				settings: session.settings,
-			} as never);
-		return { write, target };
-	};
-
-	it("runs advisor tools through the approval gate", async () => {
-		const { write, target } = await advisorWriteTool("deny");
-		// The gate rejects rather than returning an error result; it only happens when wrapped.
-		await expect(write()).rejects.toThrow(/blocked by user policy/);
-		expect(fs.existsSync(target)).toBe(false);
+		const advisor = session.getAdvisorAgent();
+		if (!advisor) throw new Error("expected an advisor agent");
+		const names = advisor.state.tools?.map(tool => tool.name) ?? [];
+		expect(names).toContain("advise");
+		expect(names).not.toContain("write");
+		expect(names).not.toContain("bash");
+		expect(names).not.toContain("edit");
+		expect(names).not.toContain("hub");
 	});
 
-	it("keeps advisor write full-access when the primary omits write", async () => {
-		const { write, target } = await advisorWriteTool("allow", ["read"]);
-		expect((await write()).isError).toBeUndefined();
-		expect(fs.readFileSync(target, "utf8")).toBe("written\n");
+	it("does not widen advisors when the primary omits write", async () => {
+		grantAuth("openai");
+		const session = await open({
+			settings: Settings.isolated({ "advisor.enabled": true }),
+			toolNames: ["read"],
+		});
+		session.applyAdvisorConfigs([{ name: "writer", tools: ["write"], model: "gpt-4o-mini" }], undefined);
+		const advisor = session.getAdvisorAgent();
+		if (!advisor) throw new Error("expected an advisor agent");
+		const names = advisor.state.tools?.map(tool => tool.name) ?? [];
+		expect(names).not.toContain("write");
 	});
 });
