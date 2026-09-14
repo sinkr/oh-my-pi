@@ -59,7 +59,7 @@ describe("discoverAdvisorConfigs", () => {
 			"    instructions: Watch module boundaries.",
 			"    maxNotesPerUpdate: 5",
 			"  - name: Security Reviewer",
-			"    tools: [read, definitely-not-a-tool]",
+			"    tools: [read, bash, edit, recall, definitely-not-a-tool]",
 			"  - name: No Tools",
 			"    tools: []",
 			"  - name: Invalid Only",
@@ -101,7 +101,7 @@ describe("discoverAdvisorConfigs", () => {
 				maxNotesPerUpdate: 5,
 			},
 			// Unknown/non-read-only tools drop; an explicit empty list differs from an invalid-only one.
-			{ name: "Security Reviewer", tools: ["read"] },
+			{ name: "Security Reviewer", tools: ["read", "recall"] },
 			{ name: "No Tools", tools: [] },
 			{ name: "Invalid Only" },
 			{ name: "Numeric Threshold" },
