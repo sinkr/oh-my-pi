@@ -585,7 +585,7 @@ describe("InputController image paste into an image-accepting prompt", () => {
 		expect(t.ctx.showStatus).not.toHaveBeenCalledWith("Clipboard paste has no supported text or image data");
 	});
 
-	it("prefers a Finder file URL over the co-advertised icon bitmap (#8769), and a path in clipboard text (#3506)", async () => {
+	it("prefers a Finder file URL over the co-advertised icon bitmap (#8769)", async () => {
 		const finderPath = await writePng("finder.png");
 		const finder = createPrompt({ acceptImages: true });
 		const readImage = vi.fn(PNG_CLIPBOARD.readImage);
@@ -597,7 +597,9 @@ describe("InputController image paste into an image-accepting prompt", () => {
 		expect(await finderPaste.handleImagePaste()).toBe(true);
 		expect(finder.attachedSource()).toBe(finderPath);
 		expect(readImage).not.toHaveBeenCalled();
+	});
 
+	it("pastes path-shaped clipboard text without attaching it (#3506)", async () => {
 		const textPath = await writePng("clipboard-image.png");
 		const text = createPrompt({ acceptImages: true });
 		const textPaste = new InputController(text.ctx, {
@@ -606,8 +608,9 @@ describe("InputController image paste into an image-accepting prompt", () => {
 			readMacFileUrls: async () => [],
 		});
 		expect(await textPaste.handleImagePaste()).toBe(true);
-		expect(text.attachedSource()).toBe(textPath);
-		expect(text.editor.text()).toBe("");
+		expect(text.fn.shell.paste).toHaveBeenCalledWith(textPath);
+		expect(text.attachImage).not.toHaveBeenCalled();
+		expect(text.editor.pendingImages).toHaveLength(0);
 	});
 
 	it("recovers the clipboard bitmap for a vanished path and reports a missing one like the main editor (#2375)", async () => {
