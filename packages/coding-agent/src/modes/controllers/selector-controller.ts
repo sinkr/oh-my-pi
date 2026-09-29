@@ -91,7 +91,7 @@ import { conversationGraphShown } from "../../ui/overlays/pickers/conversation-g
 import { foldSessionFamilies } from "../view-model/overlays/session-families";
 import { SessionManager } from "../../session/session-manager";
 import { loadPinnedSessionIds, setSessionPinned } from "../../session/session-pins";
-import { FileSessionStorage } from "../../session/session-storage";
+import { FileSessionStorage, getDefaultSessionStorage } from "../../session/session-storage";
 import { listLogoutAccounts, logoutCredential } from "../../slash-commands/helpers/logout";
 import { connectedProviderName } from "../view-model/chrome/format";
 import type { LogoutAccount, LogoutAccountAction } from "../view-model/overlays/logout-account-selector";
@@ -2289,7 +2289,7 @@ export class SelectorController {
 	 * recaps, so their rows are purged there too.
 	 */
 	async #deleteSessionWithArtifacts(sessionPath: string): Promise<void> {
-		await new FileSessionStorage().deleteSessionWithArtifacts(sessionPath, {
+		await getDefaultSessionStorage().deleteSessionWithArtifacts(sessionPath, {
 			recapJournalPath: this.ctx.sessionManager.getRecapJournalPath(),
 		});
 	}
@@ -2442,7 +2442,7 @@ export class SelectorController {
 		}
 
 		// Check if session file exists (may not exist for brand new sessions)
-		const storage = new FileSessionStorage();
+		const storage = getDefaultSessionStorage();
 		const fileExists = await storage.exists(sessionFile);
 		if (!fileExists) {
 			this.ctx.showError("Session has not been saved yet");
