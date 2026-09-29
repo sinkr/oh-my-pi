@@ -135,6 +135,7 @@ import {
 } from "./session/session-listing";
 import { ForkSourceNotFoundError, SessionManager, SessionMoveRefusedError } from "./session/session-manager";
 import { sessionDirForCwd } from "./session/session-paths";
+import { initSessionStorage } from "./session/session-storage-init";
 import { forkIfMovedAway } from "./session/session-transfer";
 import { shouldShowStartupSplash } from "./startup-splash";
 import { startParentWatchdog } from "./subprocess/parent-watchdog";
@@ -220,7 +221,7 @@ type SessionPicker = (
 
 /** Resume/import-only graph boundary; ordinary launches never construct a picker. */
 async function loadSessionPicker(init?: { foreign?: boolean }): Promise<SessionPicker> {
-	const [{ selectSession }, { HistoryStorage }, { loadPinnedSessionIds, setSessionPinned }, { FileSessionStorage }] =
+	const [{ selectSession }, { HistoryStorage }, { loadPinnedSessionIds, setSessionPinned }, { getDefaultSessionStorage }] =
 		await Promise.all([
 			import("./cli/session-picker"),
 			import("./session/history-storage"),
@@ -228,7 +229,7 @@ async function loadSessionPicker(init?: { foreign?: boolean }): Promise<SessionP
 			import("./session/session-storage"),
 		]);
 	return (sessions, options) => {
-		const storage = new FileSessionStorage();
+		const storage = getDefaultSessionStorage();
 		// The picker runs before interactive mode loads the user's keymap, and its pin keys are remappable.
 		KeybindingsManager.create();
 		return selectSession(sessions, options, {
@@ -1758,6 +1759,7 @@ export async function runRootCommand(
 	logger.startTiming();
 	startStartupWatchdog();
 	try {
+		await logger.time("initSessionStorage", initSessionStorage);
 		// Non-prepaint commands still need a default theme; an existing Composer already initialized one.
 		logger.time("initTheme:initial", ensureTheme);
 
