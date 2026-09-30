@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
+import { listAllSessions } from "@oh-my-pi/pi-coding-agent/session/session-listing";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { SessionWriteConflictError } from "@oh-my-pi/pi-coding-agent/session/session-storage";
 import {
@@ -90,6 +91,29 @@ describe("SessionManager + SqlSessionStorage (SQLite)", () => {
 
 		const sessions = await SessionManager.list("/cwd", sessionDir, storage);
 		expect(sessions.map(s => s.path).sort()).toEqual(files.sort());
+		await client.end();
+	});
+
+	it("listAllSessions returns SQL-backed sessions across project directories", async () => {
+		const client = new SQL("sqlite::memory:");
+		const storage = await SqlSessionStorage.create({ client });
+		const root = "/sessions";
+		const managers = [
+			SessionManager.create("/cwd/alpha", `${root}/alpha`, storage),
+			SessionManager.create("/cwd/beta", `${root}/beta`, storage),
+		];
+
+		for (const [index, manager] of managers.entries()) {
+			manager.appendMessage(assistant(`session ${index}`));
+			await manager.flush();
+			await manager.close();
+		}
+		await storage.drain();
+
+		const sessions = await listAllSessions(storage, root);
+		expect(sessions.map((session) => session.path).sort()).toEqual(
+			managers.map((manager) => manager.getSessionFile() as string).sort(),
+		);
 		await client.end();
 	});
 
