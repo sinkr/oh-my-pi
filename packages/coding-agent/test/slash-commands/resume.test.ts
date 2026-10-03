@@ -30,9 +30,10 @@ afterEach(async () => {
 	await fs.rm(tempDir, { recursive: true, force: true });
 });
 
-async function writeSession(id: string, cwd = tempDir, sessionDir = computeDefaultSessionDir(cwd, storage)) {
+async function writeSession(id: string, cwd = tempDir, sessionDir = computeDefaultSessionDir(cwd, storage), title?: string) {
 	const sessionPath = path.join(sessionDir, `2026-01-01T00-00-00-000Z_${id}.jsonl`);
-	await Bun.write(sessionPath, `${header(id, cwd)}\n`);
+	const record = title !== undefined ? JSON.stringify({ type: "session", id, title, timestamp: "2026-01-01T00:00:00.000Z", cwd }) : header(id, cwd);
+	await Bun.write(sessionPath, `${record}\n`);
 	return sessionPath;
 }
 
@@ -105,6 +106,19 @@ describe("/resume slash command", () => {
 		const h = await resume(" 019ed676", cwd, sessionDir);
 		expect(h.showSessionSelector).not.toHaveBeenCalled();
 		expect(h.showError).not.toHaveBeenCalled();
+		expect(h.handleResumeSession).toHaveBeenCalledWith(sessionPath, { continuation: undefined });
+	});
+
+	it("resumes a title with spaces from another cwd through global fallback", async () => {
+		const currentCwd = path.join(tempDir, "current");
+		const otherCwd = path.join(tempDir, "other");
+		const currentSessionDir = computeDefaultSessionDir(currentCwd, storage);
+		const otherSessionDir = computeDefaultSessionDir(otherCwd, storage);
+		const sessionPath = await writeSession("title-target", otherCwd, otherSessionDir, "AWS Infrastructure");
+
+		const h = await resume(" aws infrastructure", currentCwd, currentSessionDir);
+		expect(h.showError).not.toHaveBeenCalled();
+		expect(h.showSessionSelector).not.toHaveBeenCalled();
 		expect(h.handleResumeSession).toHaveBeenCalledWith(sessionPath, { continuation: undefined });
 	});
 
