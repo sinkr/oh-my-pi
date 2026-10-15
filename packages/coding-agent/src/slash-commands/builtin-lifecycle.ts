@@ -119,6 +119,40 @@ async function handleCompactTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 	}
 }
 
+const resumeCommand: SlashCommandSpec = {
+	name: "resume",
+	icon: "history",
+	description: "Resume a different session",
+	inlineHint: "[session id|name|@claude|@codex]",
+	allowArgs: true,
+	handleTui: clearThen(async (ctx, command) => {
+		const sessionArg = command.args.trim();
+		if (sessionArg === "@claude" || sessionArg === "@codex") {
+			ctx.showSessionSelector(sessionArg === "@claude" ? "claude" : "codex");
+			return;
+		}
+		if (!sessionArg) {
+			ctx.showSessionSelector();
+			return;
+		}
+		const target = await resolveResumeTarget(
+			sessionArg,
+			ctx.sessionManager.getCwd(),
+			ctx.sessionManager.getSessionDir(),
+			{ allowGlobalFallback: true },
+		);
+		if (!target) {
+			ctx.showError(`Session "${sessionArg}" not found`);
+			return;
+		}
+		try {
+			await ctx.handleResumeSession(target.session.path, { continuation: target.continuation });
+		} catch (error) {
+			// The picker reports a failed switch itself; `/resume <id>` has no picker.
+			ctx.showError(error instanceof Error ? error.message : String(error));
+		}
+	}),
+};
 export const shutdownHandlerTui = (
 	_command: ParsedSlashCommand,
 	runtime: TuiSlashCommandRuntime,
@@ -533,40 +567,8 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		handle: handleCompact,
 		handleTui: handleCompactTui,
 	},
-	{
-		name: "resume",
-		icon: "history",
-		description: "Resume a different session",
-		inlineHint: "[session id|name|@claude|@codex]",
-		allowArgs: true,
-		handleTui: clearThen(async (ctx, command) => {
-			const sessionArg = command.args.trim();
-			if (sessionArg === "@claude" || sessionArg === "@codex") {
-				ctx.showSessionSelector(sessionArg === "@claude" ? "claude" : "codex");
-				return;
-			}
-			if (!sessionArg) {
-				ctx.showSessionSelector();
-				return;
-			}
-			const target = await resolveResumeTarget(
-				sessionArg,
-				ctx.sessionManager.getCwd(),
-				ctx.sessionManager.getSessionDir(),
-				{ allowGlobalFallback: true },
-			);
-			if (!target) {
-				ctx.showError(`Session "${sessionArg}" not found`);
-				return;
-			}
-			try {
-				await ctx.handleResumeSession(target.session.path, { continuation: target.continuation });
-			} catch (error) {
-				// The picker reports a failed switch itself; `/resume <id>` has no picker.
-				ctx.showError(error instanceof Error ? error.message : String(error));
-			}
-		}),
-	},
+	resumeCommand,
+	{ ...resumeCommand, name: "clir" },
 	{
 		name: "pin",
 		icon: "pin",
