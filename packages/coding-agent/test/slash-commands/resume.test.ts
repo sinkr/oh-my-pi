@@ -72,6 +72,11 @@ async function mkdirs(...names: string[]) {
 }
 
 describe("/resume slash command", () => {
+	it("opens the session selector via /clir alias", async () => {
+		const h = await resume("");
+		expect(h.showSessionSelector).toHaveBeenCalledTimes(1);
+	});
+
 	it.each([
 		["", undefined],
 		[" @claude", "claude"],
