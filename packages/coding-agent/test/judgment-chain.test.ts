@@ -461,40 +461,61 @@ describe("ChainJudge", () => {
 		expect(online).not.toHaveBeenCalled();
 	});
 
-	it("fails instead of degrading to a prompted model, and skips a rejected account for the session", async () => {
+	it("falls back to a prompted model when the account rejects the native judge, and skips it on later calls", async () => {
 		const { settings, registry, judge } = setup([JEV_PREVIEW, ONLINE]);
 		const { spy } = mockFetch(() => Response.json({ detail: { error_type: "billing_error" } }, { status: 402 }));
-		const online = vi.spyOn(ai, "completeSimple");
+		const online = vi.spyOn(ai, "completeSimple").mockImplementation(async (model, _context, options) => {
+			const response = reply(model, "high");
+			options?.onAttempt?.(response);
+			return response;
+		});
 		const onUsage = vi.fn();
 		const onRejection = vi.fn();
 		onJudgeRejection(registry, onRejection);
 		expect(hasNativeJudge(settings, registry)).toBe(true);
 
-		await expect(judge({ sessionModel: ONLINE, onUsage }).judge(LEVEL_REQUEST)).rejects.toThrow("402");
-		// Billing does not recover on a timer: hours later the route is still skipped, and judge-gated tools stay off.
-		vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60 * 60 * 1000);
-		await expect(judge({ onUsage }).judge(LEVEL_REQUEST)).rejects.toThrow("rejected the account (402) recently");
+		const first = await judge({ onUsage }).judge(LEVEL_REQUEST);
+		const second = await judge({ onUsage }).judge(LEVEL_REQUEST);
 
+		// The rejection is still recorded: judge-gated tools withdraw, while the prompted fallback keeps judging.
 		expect(onRejection).toHaveBeenCalledTimes(1);
 		expect(hasNativeJudge(settings, registry)).toBe(false);
-		expect(nativeJudgeRejection(settings, registry)).toBe("typesafe/jev-preview rejected the account (402)");
-		const findSession = {
-			cwd: process.cwd(),
-			hasUI: false,
-			getSessionFile: () => null,
-			getSessionSpawns: () => "*",
-			settings,
-			modelRegistry: registry,
-		};
-		expect(isFindEnabled(findSession)).toBe(false);
-		await expect(new FindTool(findSession).execute("x", { query: "renames", grep_keywords: [] })).rejects.toThrow(
-			"find is disabled for this session: judge typesafe/jev-preview rejected the account (402). Use grep.",
-		);
+		expect(nativeJudgeRejection(settings, registry)).toBeUndefined();
+		expect(
+			isFindEnabled({
+				cwd: process.cwd(),
+				hasUI: false,
+				getSessionFile: () => null,
+				getSessionSpawns: () => "*",
+				settings,
+				modelRegistry: registry,
+			}),
+		).toBe(false);
+
+		expect(first.model).toBe(ONLINE.id);
+		expect(second.answers.level.choice).toBe("high");
 		expect(spy).toHaveBeenCalledTimes(1);
+		expect(online).toHaveBeenCalledTimes(2);
+		expect(onUsage.mock.calls.map(([usage]) => [usage.provider, usage.model, usage.stopReason])).toEqual([
+			["typesafe", JEV_PREVIEW.id, "error"],
+			[ONLINE.provider, ONLINE.id, "stop"],
+			[ONLINE.provider, ONLINE.id, "stop"],
+		]);
+	});
+
+	it("fails instead of degrading to a prompted model when the native judge itself errors", async () => {
+		const { settings, registry, judge } = setup([JEV_PREVIEW, ONLINE]);
+		mockFetch(() => new Response("bad", { status: 400 }));
+		const online = vi.spyOn(ai, "completeSimple");
+		const onUsage = vi.fn();
+
+		await expect(
+			judge({ sessionModel: ONLINE, onUsage }).judge(LEVEL_REQUEST),
+		).rejects.toThrow("400");
 		expect(online).not.toHaveBeenCalled();
 		expect(onUsage).toHaveBeenCalledTimes(1);
 		expect(onUsage).toHaveBeenCalledWith(
-			expect.objectContaining({ provider: "typesafe", model: "jev-preview", stopReason: "error" }),
+			expect.objectContaining({ provider: "typesafe", model: JEV_PREVIEW.id, stopReason: "error" }),
 		);
 	});
 
