@@ -226,14 +226,14 @@ describe("isBunTestRuntime", () => {
 		expect(await probe(env, defaultProbe)).toBe(expected);
 	});
 
-	it("recognizes Bun's underscore test entrypoints", async () => {
+	it("recognizes Bun's underscore test entrypoints even when the shell exports another NODE_ENV", async () => {
 		const underscoreProbe = path.join(
 			tempProject("", {
 				"runtime_test.ts": `${importEnv("isBunTestRuntime")}\nprocess.stdout.write(JSON.stringify(isBunTestRuntime()));\n`,
 			}),
 			"runtime_test.ts",
 		);
-		expect(await probe({ NODE_ENV: "test" }, underscoreProbe)).toBe(true);
+		expect(await probe({ NODE_ENV: "development" }, underscoreProbe)).toBe(true);
 	});
 });
 
