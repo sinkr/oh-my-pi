@@ -693,7 +693,6 @@ export class BtwController {
 					? this.startFollowUp(record.id, question, signal, images)
 					: Promise.resolve(false),
 			onPasteImage: () => this.ctx.handleImagePaste(),
-			onPasteImagePath: path => this.ctx.handleImagePathPaste(path),
 			spaceHoldKeys: this.ctx.keybindings.keysFor("app.stt.pushToTalk").map(canonicalKeyId),
 			spaceHold: target => this.ctx.dictationSpaceHold(target),
 			inject: this.#injectEnabled()
