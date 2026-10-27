@@ -685,6 +685,23 @@ describe("ExtensionUiController tool approval", () => {
 		expect(h.steering()).toEqual(["stop this call"]);
 	});
 
+	it("keeps path-shaped pasted text literal while the approval owns the composer", async () => {
+		const harness = makeHarness();
+		Object.assign(harness.ctx.session, { prewarmModelConnection: () => {} });
+		const input = new InputController(harness.ctx, {
+			readMacFileUrls: async () => [],
+			readImage: async () => null,
+			readText: async () => "/tmp/screenshot.png",
+		});
+		const showStatus = vi.spyOn(harness.ctx, "showStatus");
+
+		harness.controller.showToolApprovalDialog("read", { path: "package.json" });
+
+		expect(await input.handleImagePaste()).toBe(true);
+		expect(harness.ctx.composer.text()).toBe("/tmp/screenshot.png");
+		expect(showStatus).not.toHaveBeenCalled();
+	});
+
 	it("owns the composer while mounted; a steer typed there denies the call and goes ahead of earlier steers", async () => {
 		const h = makeHarness();
 		// A steer queued before the prompt appeared does not answer it.
