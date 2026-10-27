@@ -797,6 +797,7 @@ const topicRecord = (id: string, question: string, answer: string, at: number): 
 function composer(
 	onFollowUp: (record: BtwHistoryRecord, question: string) => Promise<boolean> = vi.fn(async () => true),
 	extra: readonly BtwHistoryRecord[] = [],
+	onPasteImage?: () => Promise<unknown>,
 ) {
 	const record = topicRecord("composer-root", "Original question", "Original answer", 1);
 	const onClose = vi.fn();
@@ -809,6 +810,7 @@ function composer(
 		onCancel,
 		canFollowUp: () => true,
 		onFollowUp,
+		onPasteImage,
 		terminalRows: () => 30,
 	});
 	const panel = {
@@ -817,10 +819,42 @@ function composer(
 		paste: (text: string) => model.paste(text),
 		text: (width: number) => Bun.stripANSI(printRows(() => BtwHistoryPanel({ model }), width).join("\n")),
 	};
-	return { panel, record, onClose, onCopy, onCancel };
+	return { model, panel, record, onClose, onCopy, onCancel };
 }
 
 describe("BTW follow-up composer", () => {
+	it.each(["/tmp/shot.png", "file:///tmp/shot.png", "/tmp/My Screenshot.png"])(
+		"keeps a bracketed image path literal: %s",
+		async text => {
+			const followUp = vi.fn(async (_record: BtwHistoryRecord, _question: string) => true);
+			const onPasteImage = vi.fn(async () => true);
+			const h = composer(followUp, [], onPasteImage);
+			expect(h.model.openFollowUp(h.record.id)).toBe(true);
+			h.panel.paste(text);
+			h.panel.press("enter");
+			await drain();
+			expect(onPasteImage).not.toHaveBeenCalled();
+			expect(followUp).toHaveBeenCalledWith(h.record, text, expect.any(AbortSignal), undefined);
+		},
+	);
+
+	it("still reads an image-only clipboard and submits its attachment", async () => {
+		const followUp = vi.fn(async (_record: BtwHistoryRecord, _question: string) => true);
+		const image: ImageContent = { type: "image", data: "image", mimeType: "image/png" };
+		const onPasteImage = vi.fn(async () => {
+			const marker = h.model.attachImage(image);
+			if (marker) h.panel.paste(marker);
+			return true;
+		});
+		const h = composer(followUp, [], onPasteImage);
+		expect(h.model.openFollowUp(h.record.id)).toBe(true);
+		h.panel.paste("");
+		expect(onPasteImage).toHaveBeenCalledTimes(1);
+		h.panel.press("enter");
+		await drain();
+		expect(followUp).toHaveBeenCalledWith(h.record, "[Image #1]", expect.any(AbortSignal), [image]);
+	});
+
 	it("uses Tab for pane navigation and Enter to open, then submit, a follow-up", async () => {
 		const followUp = vi.fn(async () => true);
 		const h = composer(followUp);
