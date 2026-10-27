@@ -19,7 +19,6 @@ import { formatVisionMarker } from "../../../modes/view-model/prompt/composer-at
 import { AtomDocument } from "../../composer/atom-doc";
 import { compactImageAtoms } from "../../../atoms/transform";
 import { imageAttachmentSource } from "../../../utils/image-source";
-import { extractImagePastePathsFromText } from "../../../modes/view-model/prompt/custom-editor";
 import {
 	choiceValue,
 	fieldError,
@@ -117,8 +116,6 @@ export interface HtmlFormCallbacks {
 	 * {@link HtmlFormModel.attachImage}.
 	 */
 	onPasteImage?(): void;
-	/** With {@link onPasteImage}: each path of a paste made only of image paths, into an image-taking box. */
-	onPasteImagePath?(path: string): void;
 	/**
 	 * The paste key on a text box (a text field, an Other answer, a note without image support): the
 	 * host reads the clipboard and delivers its text through {@link HtmlFormModel.paste}, resolving
@@ -1207,14 +1204,9 @@ export class HtmlFormModel {
 			return;
 		}
 		const target = this.#activeBox();
-		if (target && this.#takesImages(target)) {
-			// An empty paste is an image-only clipboard; a paste of image paths attaches them.
-			if (text === "") return this.#callbacks.onPasteImage?.();
-			const paths = extractImagePastePathsFromText(text);
-			if (paths && this.#callbacks.onPasteImagePath) {
-				for (const path of paths) this.#callbacks.onPasteImagePath(path);
-				return;
-			}
+		if (target && this.#takesImages(target) && text === "") {
+			// An empty paste is an image-only clipboard; path-shaped text remains literal text.
+			return this.#callbacks.onPasteImage?.();
 		}
 		if (target) this.#pasteInto(target, text);
 	}
