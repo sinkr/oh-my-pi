@@ -9,7 +9,6 @@ import { type KeyEvent, type ScrollRequest, signal, untrack } from "@oh-my-pi/pi
 import { holdText, SpaceHoldGesture, type SpaceHoldHandler } from "../../../config/keybindings/space-hold";
 import type { BtwInjectState } from "../../../modes/view-model/overlays/btw-inject";
 import { compactImageMarkers, formatVisionMarker } from "../../../modes/view-model/prompt/composer-attachments";
-import { extractImagePastePathsFromText } from "../../../modes/view-model/prompt/custom-editor";
 import {
 	type BtwHistoryRecord,
 	type BtwHistoryTurn,
@@ -54,7 +53,6 @@ export interface BtwHistoryOptions {
 	/** Read a clipboard image into the follow-up (terminals send an empty paste for one). */
 	readonly onPasteImage?: () => Promise<unknown>;
 	/** Attach a pasted image (or video) path to the follow-up; what it cannot attach comes back as a paste. */
-	readonly onPasteImagePath?: (path: string) => Promise<void>;
 	/** Push-to-talk keys (KeyEvent ids; default Space) recognized as held while the follow-up is written. */
 	readonly spaceHoldKeys?: readonly string[];
 	/** What a recognized hold drives, dictating into the follow-up; unset keeps the keys typing. */
@@ -166,7 +164,6 @@ export class BtwHistoryModel implements DictationTarget {
 	#copied: { id: string; text: string } | undefined;
 	readonly #spaceHold: SpaceHoldGesture | undefined;
 	/** Image-path pastes in flight: what they hand back as text (an unreadable path) is typed, not re-attached. */
-	#pathPastes = 0;
 
 	// Terminal geometry: written by the painter as it draws, read by paging and the wheel.
 	listScroll = 0;
@@ -338,22 +335,8 @@ export class BtwHistoryModel implements DictationTarget {
 			void this.options.onPasteImage();
 			return;
 		}
-		const paths =
-			this.options.onPasteImagePath && this.#pathPastes === 0 ? extractImagePastePathsFromText(text) : undefined;
-		if (paths) {
-			void this.#pastePaths(paths);
-			return;
-		}
-		this.#insert(text);
-	}
 
-	async #pastePaths(paths: readonly string[]): Promise<void> {
-		this.#pathPastes++;
-		try {
-			for (const path of paths) await this.options.onPasteImagePath!(path);
-		} finally {
-			this.#pathPastes--;
-		}
+		this.#insert(text);
 	}
 
 	/** Replace the draft's `from`..`to` with `text` on one line, the caret after it; the line's length. */
