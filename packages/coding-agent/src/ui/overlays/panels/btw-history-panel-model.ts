@@ -9,7 +9,6 @@ import { type Accessor, type KeyEvent, type ScrollRequest, signal, untrack } fro
 import { holdText, SpaceHoldGesture, type SpaceHoldHandler } from "../../../config/keybindings/space-hold";
 import type { BtwInjectState } from "../../../modes/view-model/overlays/btw-inject";
 import { compactImageMarkers, formatVisionMarker } from "../../../modes/view-model/prompt/composer-attachments";
-import { extractImagePastePathsFromText } from "../../../modes/view-model/prompt/custom-editor";
 import {
 	type BtwHistoryRecord,
 	type BtwHistoryTurn,
@@ -55,7 +54,6 @@ export interface BtwHistoryOptions {
 	/** Read a clipboard image into the follow-up (terminals send an empty paste for one). */
 	readonly onPasteImage?: () => Promise<unknown>;
 	/** Attach a pasted image (or video) path to the follow-up; what it cannot attach comes back as a paste. */
-	readonly onPasteImagePath?: (path: string) => Promise<void>;
 	/** Push-to-talk keys (KeyEvent ids; default Space) recognized as held while the follow-up is written. */
 	readonly spaceHoldKeys?: readonly string[];
 	/** What a recognized hold drives, dictating into the follow-up; unset keeps the keys typing. */
@@ -339,16 +337,7 @@ export class BtwHistoryModel implements DictationTarget {
 			void this.options.onPasteImage();
 			return;
 		}
-		const paths = this.options.onPasteImagePath ? extractImagePastePathsFromText(text) : undefined;
-		if (paths) {
-			void this.#pastePaths(paths);
-			return;
-		}
 		this.insertText(text);
-	}
-
-	async #pastePaths(paths: readonly string[]): Promise<void> {
-		for (const path of paths) await this.options.onPasteImagePath!(path);
 	}
 
 	/** Replace the draft's `from`..`to` with `text` on one line, the caret after it; the line's length. */
