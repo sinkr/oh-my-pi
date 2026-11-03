@@ -922,6 +922,14 @@ export async function listAllSessionsForPicker(
 	pinnedIds: ReadonlySet<string>,
 	sessionsRoot: string = getSessionsDir(),
 ): Promise<PickerListing> {
+	if (!(storage instanceof FileSessionStorage)) {
+		const sessions = await listAllSessions(storage, sessionsRoot);
+		const filtered = sessions.filter(session => !isForeignSession(session) && (pinnedIds.has(session.id) || !isEmptySession(session) || Boolean(session.title)));
+		return settledListing(filtered);
+	}
+	if (!(storage instanceof FileSessionStorage)) {
+		return settledListing(filterSessionsForPicker(await listAllSessions(storage, sessionsRoot), pinnedIds));
+	}
 	let files: string[];
 	try {
 		files = await scanBucketFiles(sessionsRoot, "*.jsonl");
