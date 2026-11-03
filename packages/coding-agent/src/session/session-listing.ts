@@ -1070,6 +1070,15 @@ export async function listAllSessionsForPicker(
 	pinnedIds: ReadonlySet<string>,
 	sessionsRoot?: string,
 ): Promise<PickerListing> {
+	if (!(storage instanceof FileSessionStorage)) {
+		const sessions = await listAllSessions(storage, sessionsRoot);
+		const filtered = sessions.filter(
+			session =>
+				!isForeignSession(session) &&
+				(pinnedIds.has(session.id) || !isEmptySession(session) || Boolean(session.title)),
+		);
+		return settledListing(filtered);
+	}
 	// A custom `--session-dir` acts as its own sessions root: its project buckets
 	// sit beside loose top-level transcripts, and both belong to the listing. The
 	// default store has no loose transcripts, so only the buckets are scanned.
