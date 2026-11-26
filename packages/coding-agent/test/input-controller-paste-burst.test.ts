@@ -114,103 +114,100 @@ describe("keys typed during an image paste", () => {
 });
 
 describe("Enter while a file attachment is loading", () => {
-	it.each(["bracketed paths", "Finder file URLs"])(
-		"submits the full batch from %s before replaying later input",
-		async mode => {
-			using dir = TempDir.createSync("omp-paste-batch-");
-			const paths = ["first shot.png", "second shot.png"].map(name => join(dir.path(), name));
-			await Promise.all(paths.map(path => Bun.write(path, PNG_1X1)));
-			const urls = paths.map(path => pathToFileURL(path).href);
-			const { ctx, term, enter } = setup(undefined, async () => urls);
-			const g = gate();
-			const linkImages = uiHelpers.materializeImageChipLinks;
-			vi.spyOn(uiHelpers, "materializeImageChipLinks").mockImplementationOnce(async (...args) => {
-				await g.hold();
-				return linkImages(...args);
-			});
-			const sent = Promise.withResolvers<{ text: string; paths: (string | undefined)[] }>();
-			ctx.composer.onSubmit = text =>
-				sent.resolve({ text, paths: ctx.composer.pendingImages.map(image => imageAttachmentSource(image)?.path) });
-			try {
-				if (mode === "bracketed paths") term.paste(paths.map(path => `"${path.replaceAll("\\", "/")}"`).join("\n"));
-				else term.paste(""); // Empty bracketed paste asks the smart clipboard reader for Finder's file URLs.
-				await g.entered;
-				enter(false);
-				term.type("next ");
-				term.paste("draft");
-				g.release();
-
-				const submission = await sent.promise;
-				await Promise.resolve();
-				expect(submission.text).toMatch(/^<IMG id="1"[^>]*\/> <IMG id="2"[^>]*\/> $/);
-				expect(submission.paths.map(path => (path === undefined ? undefined : normalize(path)))).toEqual(paths);
-				expect(ctx.composer.text()).toBe("next draft");
-			} finally {
-				g.release();
-				term.dispose();
-			}
-		},
-	);
-
-	it("lets Esc cancel a multi-path paste stuck on a video, keeping its paths as text", async () => {
-		using dir = TempDir.createSync("omp-paste-cancel-");
-		const [clip, shot] = ["clip.mp4", "shot.png"].map(name => join(dir.path(), name).replaceAll("\\", "/"));
-		await Promise.all([Bun.write(clip!, ""), Bun.write(shot!, PNG_1X1)]);
-		const { ctx, term } = setup();
-		const probing = Promise.withResolvers<void>();
-		vi.spyOn(video, "probeVideo").mockImplementationOnce((_path, signal) => {
-			// A probe that never finishes on its own, like ffprobe on a stalled network mount.
-			const stuck = Promise.withResolvers<never>();
-			signal?.addEventListener("abort", () => stuck.reject(new video.VideoError("Video operation aborted.")));
-			probing.resolve();
-			return stuck.promise;
+	it.each(["Finder file URLs"])("submits the full batch from %s before replaying later input", async () => {
+		using dir = TempDir.createSync("omp-paste-batch-");
+		const paths = ["first shot.png", "second shot.png"].map(name => join(dir.path(), name));
+		await Promise.all(paths.map(path => Bun.write(path, PNG_1X1)));
+		const urls = paths.map(path => pathToFileURL(path).href);
+		const { ctx, term, enter } = setup(undefined, async () => urls);
+		const g = gate();
+		const linkImages = uiHelpers.materializeImageChipLinks;
+		vi.spyOn(uiHelpers, "materializeImageChipLinks").mockImplementationOnce(async (...args) => {
+			await g.hold();
+			return linkImages(...args);
 		});
-		const insert = ctx.composer.insertText.bind(ctx.composer);
-		const rest = Promise.withResolvers<void>();
-		vi.spyOn(ctx.composer, "insertText").mockImplementation(text => {
-			insert(text);
-			if (text.includes("shot.png")) rest.resolve();
-		});
+		const sent = Promise.withResolvers<{ text: string; paths: (string | undefined)[] }>();
+		ctx.composer.onSubmit = text =>
+			sent.resolve({ text, paths: ctx.composer.pendingImages.map(image => imageAttachmentSource(image)?.path) });
 		try {
-			term.paste([clip, shot].map(path => `"${path}"`).join("\n"));
-			await probing.promise;
-			ctx.shell.input({ type: "key", key: { id: "escape", kind: "press", raw: "\x1b" } } as never);
-			await rest.promise;
-			term.type("ok");
+			term.paste(""); // Empty bracketed paste asks the smart clipboard reader for Finder's file URLs.
+			await g.entered;
+			enter(false);
+			term.type("next ");
+			term.paste("draft");
+			g.release();
 
-			expect(ctx.composer.text()).toContain(clip!);
-			expect(ctx.composer.text()).toContain(shot!);
-			expect(ctx.composer.text().endsWith("ok")).toBe(true);
+			const submission = await sent.promise;
+			await Promise.resolve();
+			expect(submission.text).toMatch(/^<IMG id="1"[^>]*\/> <IMG id="2"[^>]*\/> $/);
+			expect(submission.paths.map(path => (path === undefined ? undefined : normalize(path)))).toEqual(paths);
+			expect(ctx.composer.text()).toBe("next draft");
+		} finally {
+			g.release();
+			term.dispose();
+		}
+	});
+	it("submits bracketed paths as literal text before replaying later input", async () => {
+		using dir = TempDir.createSync("omp-paste-bracketed-text-");
+		const paths = ["first shot.png", "second shot.png"].map(name => join(dir.path(), name));
+		await Promise.all(paths.map(path => Bun.write(path, PNG_1X1)));
+		const { ctx, term, submitted, enter } = setup();
+		try {
+			term.paste(paths.map(path => `"${path.replaceAll("\\", "/")}"`).join("\n"));
+			enter(false);
+			term.type("next ");
+			term.paste("draft");
+			await Promise.resolve();
+			expect(submitted).toHaveLength(1);
+			expect(submitted[0]).toContain(paths[0]);
+			expect(submitted[0]).toContain(paths[1]);
+			expect(submitted[0]).not.toContain("<IMG");
+			expect(ctx.composer.text()).toBe("next draft");
 			expect(ctx.composer.pendingImages).toEqual([]);
 		} finally {
 			term.dispose();
 		}
 	});
 
-	it("includes a failed video's path in the waiting submission, not the next draft", async () => {
+	it("keeps a multi-path bracketed paste as literal text without probing video", async () => {
+		using dir = TempDir.createSync("omp-paste-cancel-");
+		const [clip, shot] = ["clip.mp4", "shot.png"].map(name => join(dir.path(), name).replaceAll("\\", "/"));
+		await Promise.all([Bun.write(clip!, ""), Bun.write(shot!, PNG_1X1)]);
+		const { ctx, term } = setup();
+		const probe = vi.spyOn(video, "probeVideo");
+		try {
+			term.paste([clip, shot].map(path => `"${path}"`).join("\n"));
+			term.type("ok");
+			await Promise.resolve();
+
+			expect(ctx.composer.text()).toContain(clip!);
+			expect(ctx.composer.text()).toContain(shot!);
+			expect(ctx.composer.text().endsWith("ok")).toBe(true);
+			expect(ctx.composer.pendingImages).toEqual([]);
+			expect(probe).not.toHaveBeenCalled();
+		} finally {
+			term.dispose();
+		}
+	});
+
+	it("submits a file URL as literal text before later input", async () => {
 		using dir = TempDir.createSync("omp-paste-video-");
 		const path = join(dir.path(), "broken.mp4");
 		await Bun.write(path, "");
+		const url = pathToFileURL(path).href;
 		const { ctx, term, submitted, enter } = setup();
-		const g = gate();
-		vi.spyOn(video, "probeVideo").mockImplementationOnce(async () => {
-			await g.hold();
-			throw new video.VideoError("Video preview failed");
-		});
+		const probe = vi.spyOn(video, "probeVideo");
 		try {
 			term.type("Look at ");
-			term.paste(pathToFileURL(path).href);
-			await g.entered;
+			term.paste(url);
 			enter(false);
 			term.type("next");
-			const attached = ctx.composer.whenAttached();
-			g.release();
-			await attached;
+			await Promise.resolve();
 
-			expect(submitted).toEqual([`Look at ${path}`]);
+			expect(submitted).toEqual([`Look at ${url}`]);
 			expect(ctx.composer.text()).toBe("next");
+			expect(probe).not.toHaveBeenCalled();
 		} finally {
-			g.release();
 			term.dispose();
 		}
 	});
