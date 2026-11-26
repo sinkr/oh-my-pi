@@ -277,7 +277,7 @@ describe("InputController keybinding setup", () => {
 		expect(t.editor.text()).toBe("");
 	});
 
-	it("attaches an image path an enhanced text paste delivers to the composer", async () => {
+	it("pastes a path-shaped enhanced text paste literally into the composer without attaching it", async () => {
 		const t = createContext();
 		deliverPastesToComposer(t);
 		const pasted = nextCall(t.fn.shell.paste);
@@ -285,10 +285,11 @@ describe("InputController keybinding setup", () => {
 		const attach = vi.spyOn(controller, "handleImagePathPaste").mockResolvedValue();
 		controller.setupKeyHandlers();
 
-		enhancedTextPaste(t, "/tmp/Screenshot\\ 2026-10-19\\ at\\ 14.25.32.png");
+		const text = "/tmp/Screenshot\\ 2026-10-19\\ at\\ 14.25.32.png";
+		enhancedTextPaste(t, text);
 		await pasted;
-		expect(attach).toHaveBeenCalledWith("/tmp/Screenshot 2026-10-19 at 14.25.32.png");
-		expect(t.editor.text()).toBe("");
+		expect(attach).not.toHaveBeenCalled();
+		expect(t.editor.text()).toBe(text);
 	});
 
 	it("collapses a large enhanced text paste into the chip a bracketed paste makes", async () => {
@@ -703,7 +704,7 @@ describe("InputController image paste into an image-accepting prompt", () => {
 			readMacFileUrls: async () => [],
 		});
 		expect(await textPaste.handleImagePaste()).toBe(true);
-		expect(text.fn.shell.paste).toHaveBeenCalledWith(textPath);
+		expect(text.insertText).toHaveBeenCalledWith(textPath);
 		expect(text.attachImage).not.toHaveBeenCalled();
 		expect(text.editor.pendingImages).toHaveLength(0);
 	});
@@ -724,15 +725,16 @@ describe("InputController image paste into an image-accepting prompt", () => {
 			clipboardImage = null;
 			await controller.handleImagePathPaste(tempDir.join("missing.png"));
 
-		expect(t.attachedSource()).toMatch(/^local:\/\/pasted-image-[0-9a-f]+\.png$/);
-		expect(t.ctx.showStatus).toHaveBeenCalledWith(expect.stringMatching(/^Image not found at /));
-		expect(t.fn.shell.paste).not.toHaveBeenCalled();
-		expect(t.editor.pendingImages).toHaveLength(0);
+			expect(t.attachedSource()).toMatch(/^local:\/\/pasted-image-[0-9a-f]+\.png$/);
+			expect(t.ctx.showStatus).toHaveBeenCalledWith(expect.stringMatching(/^Image not found at /));
+			expect(t.fn.shell.paste).not.toHaveBeenCalled();
+			expect(t.editor.pendingImages).toHaveLength(0);
 		} finally {
 			for (const [index, key] of sshKeys.entries()) {
 				const value = savedSsh[index];
 				if (value === undefined) delete process.env[key];
 				else process.env[key] = value;
+			}
 		}
 	});
 
