@@ -463,10 +463,8 @@ describe("ChainJudge", () => {
 	it("falls back to a prompted model when the account rejects the native judge, and skips it on later calls", async () => {
 		const { settings, registry, judge } = setup([JEV_PREVIEW, ONLINE]);
 		const { spy } = mockFetch(() => Response.json({ detail: { error_type: "billing_error" } }, { status: 402 }));
-		const online = vi.spyOn(ai, "completeSimple").mockImplementation(async (model, _context, options) => {
-			const response = reply(model, "high");
-			options?.onAttempt?.(response);
-			return response;
+		const online = vi.spyOn(ai, "completeSimple").mockImplementation(async (model, _context) => {
+			return reply(model, "high");
 		});
 		const onUsage = vi.fn();
 		const onRejection = vi.fn();
@@ -508,9 +506,7 @@ describe("ChainJudge", () => {
 		const online = vi.spyOn(ai, "completeSimple");
 		const onUsage = vi.fn();
 
-		await expect(
-			judge({ sessionModel: ONLINE, onUsage }).judge(LEVEL_REQUEST),
-		).rejects.toThrow("400");
+		await expect(judge({ sessionModel: ONLINE, onUsage }).judge(LEVEL_REQUEST)).rejects.toThrow("400");
 		expect(online).not.toHaveBeenCalled();
 		expect(onUsage).toHaveBeenCalledTimes(1);
 		expect(onUsage).toHaveBeenCalledWith(
