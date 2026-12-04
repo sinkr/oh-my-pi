@@ -169,14 +169,11 @@ describe("HookEditor prompt-style mode", () => {
 
 	it("keeps empty and image-path pastes as text in a prompt that did not opt into images", () => {
 		const onPasteImage = vi.fn(async () => true);
-		const onPasteImagePath = vi.fn();
 		const { onSubmit } = drive(undefined, [{ paste: "" }, { paste: "/tmp/shot.png" }, "\r"], {
 			promptStyle: true,
 			onPasteImage,
-			onPasteImagePath,
 		});
 		expect(onPasteImage).not.toHaveBeenCalled();
-		expect(onPasteImagePath).not.toHaveBeenCalled();
 		expect(onSubmit.mock.calls[0]?.[0]).toBe("/tmp/shot.png");
 	});
 
@@ -227,15 +224,12 @@ describe("HookEditor prompt-style mode", () => {
 		expect(onSubmit).toHaveBeenCalledWith("see [Image #1]", [image]);
 	});
 
-	it("hands each pasted image path to the host when the prompt opted into images", () => {
-		const onPasteImagePath = vi.fn();
+	it("keeps pasted image paths as literal text even when the prompt opted into images", () => {
 		const { onSubmit } = drive(undefined, [{ paste: "/tmp/a.png /tmp/b.png" }, "\r"], {
 			promptStyle: true,
 			acceptImages: true,
-			onPasteImagePath,
 		});
-		expect(onPasteImagePath.mock.calls.map(call => call[0])).toEqual(["/tmp/a.png", "/tmp/b.png"]);
-		expect(onSubmit.mock.calls[0]?.[0]).toBe("");
+		expect(onSubmit.mock.calls[0]?.[0]).toBe("/tmp/a.png /tmp/b.png");
 	});
 
 	it("labels attached images with their size and deletes the marker as a unit", () => {
