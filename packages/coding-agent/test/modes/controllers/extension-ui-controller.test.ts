@@ -692,10 +692,11 @@ describe("ExtensionUiController tool approval", () => {
 			readMacFileUrls: async () => [],
 			readImage: async () => null,
 			readText: async () => "/tmp/screenshot.png",
+			isTerminalLocal: () => true,
 		});
 		const showStatus = vi.spyOn(harness.ctx, "showStatus");
 
-		harness.controller.showToolApprovalDialog("read", { path: "package.json" });
+		harness.controller.showCollabAwareApproval(prompt);
 
 		expect(await input.handleImagePaste()).toBe(true);
 		expect(harness.ctx.composer.text()).toBe("/tmp/screenshot.png");
