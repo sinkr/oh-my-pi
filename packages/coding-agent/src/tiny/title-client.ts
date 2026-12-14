@@ -455,17 +455,18 @@ export class TinyTitleClient {
 			this.#workers.delete(modelKey);
 			void existing.connection.close();
 		}
-		const worker: ModelWorker = {
-			envKey,
-			connection: new InferConnection<TinyWorkerRequest, TinyWorkerResponse>(
-				() => this.#openSpec(modelKey, () => this.#workers.get(modelKey) === worker),
-				message => this.#handleMessage(modelKey, message),
-				error => {
-					// Only the current connection's loss matters; a replaced one was already dropped.
-					if (this.#workers.get(modelKey) === worker) this.#handleWorkerError(modelKey, error);
-				},
-			),
-		};
+		let worker: ModelWorker | undefined;
+		const connection = new InferConnection<TinyWorkerRequest, TinyWorkerResponse>(
+			() => this.#openSpec(modelKey, () => worker !== undefined && this.#workers.get(modelKey) === worker),
+			message => this.#handleMessage(modelKey, message),
+			error => {
+				// Only the current connection's loss matters; a replaced one was already dropped.
+				if (worker !== undefined && this.#workers.get(modelKey) === worker) {
+					this.#handleWorkerError(modelKey, error);
+				}
+			},
+		);
+		worker = { envKey, connection };
 		this.#workers.set(modelKey, worker);
 		return worker;
 	}
